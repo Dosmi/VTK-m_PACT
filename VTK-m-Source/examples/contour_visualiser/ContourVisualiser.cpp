@@ -243,6 +243,7 @@ int main(int argc, char* argv[])
   //  vtkm::worklet::contourtree_augmented::ContourTreeMesh<ValueType> contourTreeMesh;
   //  contourTreeMesh.Load(fileName.c_str()); // this breaks
 
+    std::cout << "VTKm-PACT Version 0.0 " << std::endl;
     std::cout << "FILE: " << fileName << std::endl;
 
     if (fileName.compare(fileName.length() - 3, 3, "bov") == 0)

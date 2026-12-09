@@ -596,7 +596,7 @@ int main(int argc, char* argv[])
 
   std::cout << ORANGE << std::endl;
   std::cout << "//////////////////////////////////////////////////////////" << std::endl;
-  std::cout << "// MAIN-2 Read the input data (buildDatasetTimeDisplay) //" << std::endl;
+  std::cout << "// VTKm-PACT: MAIN-2 Read the input data (buildDatasetTimeDisplay) //" << std::endl;
   std::cout << "//////////////////////////////////////////////////////////" << std::endl;
   std::cout << RESET << std::endl;
 

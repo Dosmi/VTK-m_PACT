@@ -2103,6 +2103,9 @@ public:
     { // ContourTreeMaker::ComputeWeights()
       // START ComputeVolumeWeightsSerialStructCoefficients
 
+        // =============================================================================
+        // ComputeVolumeWeightsSerialStructCoefficients
+        // =============================================================================
         std::cout << "[ProcessContourTree.h::ComputeVolumeWeightsSerialStructCoefficients] Compute h1,h2,h3,h4 Volume Weights using Coefficients" << std::endl;
         printMemoryUsage("[ProcessContourTree.h::ComputeVolumeWeightsSerialStructCoefficients] Checkpoint 1/4 - START");
 
@@ -2121,15 +2124,7 @@ public:
         auto hyperparentsPortal = contourTree.Hyperparents.ReadPortal();
         auto hypernodesPortal = contourTree.Hypernodes.ReadPortal();
         auto hyperarcsPortal = contourTree.Hyperarcs.ReadPortal();
-//         auto superarcsPortal = contourTree.Superarcs.ReadPortal();
         auto nodesPortal = contourTree.Nodes.ReadPortal();
-        // auto whenTransferredPortal = contourTree.WhenTransferred.ReadPortal();
-
-        // Files for 3D experiments of Contour Tree Branch volume-based weight computations
-        // PACTBD-EDIT-FIXED
-        // const std::string filename3D1 = "/home/sc17dd/modules/HCTC2024/VTK-m-topology/vtkm-build/101-from-2M-sampled-excel-sorted.1-COORDINATES.txt";
-        // PACTBD-EDIT-FIXED
-        // const std::string filename3D2 = "/home/sc17dd/modules/HCTC2024/VTK-m-topology/vtkm-build/2M-parcels-20250225-sorted.1-valued-TETS.txt";
 
         // get the total number of values to be swept ...
         // ... this will be one more than the total number of datapoints ...
@@ -2151,7 +2146,7 @@ public:
         // \/\/\/ Timing and performance profiling \/\/\/ //
         // For printing text as red in the console:
         const std::string RED = "\033[31m";
-         const std::string RESET = "\033[0m";
+        const std::string RESET = "\033[0m";
         // the same timer will be used thoghout, resetting with GetTimeElapsed ...
         /// ... and restarted for separate sections
         vtkm::cont::Timer timer;
@@ -2166,9 +2161,6 @@ public:
         //  ... where we then assign A = 3, B = 5, C = 6, D = 7)
         //  (we do not keep track of the original ordering X, Y, Z, W) ...
 
-        // PACTBD-EDIT-FIXED
-        // const std::string filename_vtk = "/home/sc17dd/modules/HCTC2024/VTK-m-topology-refactor/VTK-m_TopologyGraph-Refactor/examples/contour-visualiser/delaunay-parcels/200k-from-2M-sampled-excel-sorted.1-withvalues-manual.vtk";
-
         cont::ArrayHandle<vtkm::Vec3f> coordinatesVTK;
         coordinatesVTK = input.GetPointField("coordinates").GetData().AsArrayHandle<cont::ArrayHandle<vtkm::Vec3f>>();
 
@@ -2179,16 +2171,12 @@ public:
         //       ... with 'input.GetCellSet().IsType<TetCellSet>()'
         vtkm::cont::ArrayHandle<vtkm::Id> tet_connectivity = input.GetCellSet().AsCellSet<TetCellSet>().GetConnectivityArray(vtkm::TopologyElementTagCell{}, vtkm::TopologyElementTagPoint{});
 
-
-#if WRITE_FILES
-        std::ofstream fileCoords("ContourTreeGraph--recreate-COORDINATES.txt");
-#endif
         auto coordinatesAutoVTK = coordinatesVTK.ReadPortal();
         // Coordinate lists and connectivities of 2D triangle-based and 3D tetrahedral datasets.
         // The coordinates are needed for computing the areas/volumes.
         // Note that the coordinate information is not previously needed for the base contour tree computation ...
         // ... and is only introduced as a requirement at this stage.
-        std::vector<Coordinates> coordlist3D;//  = ReadCoordinatesFromFile(filename3D1);
+        std::vector<Coordinates> coordlist3D;
         coordlist3D.reserve(coordinatesVTK.GetNumberOfValues());
 
         for(int i = 0; i < coordinatesVTK.GetNumberOfValues(); i++)
@@ -2196,19 +2184,7 @@ public:
             coordlist3D.emplace_back(coordinatesAutoVTK.Get(i)[0],
                                      coordinatesAutoVTK.Get(i)[1],
                                      coordinatesAutoVTK.Get(i)[2]);
-#if WRITE_FILES
-            fileCoords << std::fixed << std::setprecision(13) << coordinatesAutoVTK.Get(i)[0] << " "
-                       << std::fixed << std::setprecision(13) << coordinatesAutoVTK.Get(i)[1] << " "
-                       << std::fixed << std::setprecision(13) << coordinatesAutoVTK.Get(i)[2] << std::endl;
-#endif
         }
-#if WRITE_FILES
-        fileCoords.close();
-#endif
-
-#if WRITE_FILES
-        std::ofstream fileTets("ContourTreeGraph--recreate-TETS.txt");
-#endif
 
         // Vertices of the tet are given as sort IDs and there are 4 of them:
         std::vector<std::vector<int>> tetlistSorted(tet_connectivity.GetNumberOfValues()/4,
@@ -2222,18 +2198,11 @@ public:
         auto tet_connectivityRead = tet_connectivity.ReadPortal();
         for (int i = 0; i < tet_connectivity.GetNumberOfValues(); i+=4)
         {
-#if WRITE_FILES
-            fileTets << tet_connectivityRead.Get(i)    << " " << tet_connectivityRead.Get(i+1)  << " "
-                 << tet_connectivityRead.Get(i+2)  << " " << tet_connectivityRead.Get(i+3)  << std::endl;
-#endif
             tetlistSorted[i/4][0] = tet_connectivityRead.Get(i);
             tetlistSorted[i/4][1] = tet_connectivityRead.Get(i+1);
             tetlistSorted[i/4][2] = tet_connectivityRead.Get(i+2);
             tetlistSorted[i/4][3] = tet_connectivityRead.Get(i+3);
         }
-#if WRITE_FILES
-        fileTets.close();
-#endif
 
         //  Sort connected tetrahedral vertices in increasing order
         // (then we can assume the first vertex of the tet holds the lowest value)
@@ -2273,34 +2242,10 @@ public:
         long double min_volume = 38358000.0l;
         long double max_volume = 0.0l;
 
-
-
-        // Preallocation
-        // not using the 2D array, writing directly to vx_delta arrays:
-//        std::vector<std::vector<long double>> tet_down_deltas_pfix(num_sweep_values, std::vector<long double>(4, 0.0l));
-
-        // before your loop ensure these are initialized correctly:
         vx_delta_h1_sum.assign(num_sweep_values, 0.0l);
         vx_delta_h2_sum.assign(num_sweep_values, 0.0l);
         vx_delta_h3_sum.assign(num_sweep_values, 0.0l);
         vx_delta_h4_sum.assign(num_sweep_values, 0.0l);
-
-//        long double max_a, max_b, max_c, max_d;
-//        max_a = max_b = max_c = max_d = 0.0l; // -LDBL_MAX;
-//        long double min_a, min_b, min_c, min_d;
-//        min_a = min_b = min_c = min_d = LDBL_MAX;
-
-//        // nominator of the summation condition number
-//        long double sumAbsA = 0.0L;
-//        long double sumAbsB = 0.0L;
-//        long double sumAbsC = 0.0L;
-//        long double sumAbsD = 0.0L;
-
-//        // totals of per-coefficient denominators for the summation condition number
-//        long double sumA;
-//        long double sumB;
-//        long double sumC;
-//        long double sumD;
 
         long double max_dynamic_range_A = 0.0L;
         long double max_dynamic_range_B = 0.0L;
@@ -2312,45 +2257,43 @@ public:
         long double total_dynamic_range_C = 0.0L;
         long double total_dynamic_range_D = 0.0L;
 
-        long double max_condition_A = 0.0L;
-        long double max_condition_B = 0.0L;
-        long double max_condition_C = 0.0L;
-        long double max_condition_D = 0.0L;
-
         constexpr int NUM_BINS = 21; // E0 ... E20
         size_t histogram[NUM_BINS] = {};
 
-//        long double total_dynamic_range = 0.0L;
-//        long double total_condition     = 0.0L;
+        // -----------------------------------------------------------------------------
+        // PARALLEL SAFETY: tetrahedra share vertices, so the per-vertex scatter-add
+        //   vx_delta_*_sum[v] += coeff
+        // is a read-modify-write race. Each thread accumulates into its own private
+        // copy of the four delta arrays; they are merged after the loop. Because every
+        // tetrahedron is visited exactly once, sum over threads of the private partials
+        // equals the serial scatter -> the merged vx_delta_* are identical to the serial
+        // run regardless of thread count. Scalar diagnostics use reductions/atomics.
+        // The per-tet summation-condition-number block (sumA..sumD / kappa / max_condition)
+        // read the *running* global vx_delta_* and are not parallel-safe; they only fed
+        // printf diagnostics and are removed.
+        // -----------------------------------------------------------------------------
+        const int nThreads = omp_get_max_threads();
+        std::vector<std::vector<long double>> locH1(nThreads), locH2(nThreads),
+                                              locH3(nThreads), locH4(nThreads);
+        for (int t = 0; t < nThreads; ++t) {
+            locH1[t].assign(num_sweep_values, 0.0l);
+            locH2[t].assign(num_sweep_values, 0.0l);
+            locH3[t].assign(num_sweep_values, 0.0l);
+            locH4[t].assign(num_sweep_values, 0.0l);
+        }
 
-//        long double num_summations = 0.0L;
-        long double num_coef_summations = 0.0L;
-
-
-        #pragma omp parallel for
-        for (vtkm::Id i = 0; i < tetlistSorted.size(); ++i)
+        #pragma omp parallel for \
+            reduction(+:total_dynamic_range_A,total_dynamic_range_B,total_dynamic_range_C,total_dynamic_range_D) \
+            reduction(max:max_dynamic_range_A,max_dynamic_range_B,max_dynamic_range_C,max_dynamic_range_D) \
+            reduction(min:min_volume) reduction(max:max_volume)
+        for (vtkm::Id i = 0; i < (vtkm::Id)tetlistSorted.size(); ++i)
         {
-
-//            num_summations += 1.0L;
-            num_coef_summations += 1.0L;
+            const int tid = omp_get_thread_num();
 
             long double max_a, max_b, max_c, max_d;
-            max_a = max_b = max_c = max_d = 0.0l; // -LDBL_MAX;
+            max_a = max_b = max_c = max_d = 0.0l;
             long double min_a, min_b, min_c, min_d;
             min_a = min_b = min_c = min_d = LDBL_MAX;
-
-            // nominator of the summation condition number
-            long double sumAbsA = 0.0L;
-            long double sumAbsB = 0.0L;
-            long double sumAbsC = 0.0L;
-            long double sumAbsD = 0.0L;
-
-            // totals of per-coefficient denominators for the summation condition number
-            long double sumA;
-            long double sumB;
-            long double sumC;
-            long double sumD;
-
 
             // Step 1
             // Vertices that define the Tetrahedron ABCD (The entire tetrahedron) ...
@@ -2384,8 +2327,6 @@ public:
             max_volume = std::max(max_volume, full_tet_vol);
 
             // Step 4: Slab 1 Volumes
-//                long double alpha_h2 = std::max(0.0l, std::min(1.0l, (long double)(teth2s[i]-teth1s[i])/(teth3s[i]-teth1s[i])));
-//                long double beta_h2  = std::max(0.0l, std::min(1.0l, (long double)(teth2s[i]-teth1s[i])/(teth4s[i]-teth1s[i])));
             long double alpha_h2= std::max(0.0l, std::min(1.0l,
                                       (long double)(tetlistSorted[i][1]-tetlistSorted[i][0])/(long double)(tetlistSorted[i][2]-tetlistSorted[i][0])));
 
@@ -2397,15 +2338,13 @@ public:
             long double slab1_h1h2_vol = (1.0l/6.0l)*abs(vtkm::Dot(vtkm::Cross(a_h1h2_vol.difference,b_h1h2_vol.difference),c_h1h2_vol.difference));
 
             // Step 5: Slab 1 Coefficients
-            long double denom_h1h2 = (long double)( std::pow((-tetlistSorted[i][0] + tetlistSorted[i][1]), 3) ); //pow(-tetlistSorted[i][0] + tetlistSorted[i][1], 3);
+            long double denom_h1h2 = (long double)( std::pow((-tetlistSorted[i][0] + tetlistSorted[i][1]), 3) );
             long double a_h1h2 = slab1_h1h2_vol / denom_h1h2;
             long double b_h1h2 = -(3.0l * slab1_h1h2_vol * tetlistSorted[i][0]) / denom_h1h2;
             long double c_h1h2 = (3.0l * slab1_h1h2_vol * std::pow(tetlistSorted[i][0], 2)) / denom_h1h2;
             long double d_h1h2 = -(slab1_h1h2_vol * std::pow(tetlistSorted[i][0], 3)) / denom_h1h2;
 
             // Step 6,7: Slab 3 Volumes & Coefficients
-//                long double alpha_h3 = std::max(0.0l,std::min(1.0l,(long double)(teth3s[i]-teth4s[i])/(teth2s[i]-teth4s[i])));
-//                long double beta_h3 = std::max(0.0l,std::min(1.0l,(long double)(teth3s[i]-teth4s[i])/(teth1s[i]-teth4s[i])));
             long double alpha_h3= std::max(0.0l, std::min(1.0l,
                                       (long double)(tetlistSorted[i][2]-tetlistSorted[i][3])/(long double)(tetlistSorted[i][1]-tetlistSorted[i][3])));
 
@@ -2416,12 +2355,11 @@ public:
             b_h3h4_vol.lerp(beta_h3);
             long double slab3_h3h4_vol = (1.0l/6.0l)*abs(vtkm::Dot(vtkm::Cross(a_h3h4_vol.difference,b_h3h4_vol.difference),c_h3h4_vol.difference));
             long double slab3_up_vol = full_tet_vol - slab3_h3h4_vol;
-            long double denom_h3h4 = (long double)( std::pow((tetlistSorted[i][2] - tetlistSorted[i][3]), 3) ); //pow(tetlistSorted[i][2]-tetlistSorted[i][3],3);
+            long double denom_h3h4 = (long double)( std::pow((tetlistSorted[i][2] - tetlistSorted[i][3]), 3) );
             long double a_h3h4 = (slab3_up_vol - full_tet_vol)/denom_h3h4;
             long double b_h3h4 = (-3.0l*tetlistSorted[i][3]*slab3_up_vol+3.0l*tetlistSorted[i][3]*full_tet_vol)/denom_h3h4;
             long double c_h3h4 = (3.0l*tetlistSorted[i][3]*tetlistSorted[i][3]*slab3_up_vol-3.0l*tetlistSorted[i][3]*tetlistSorted[i][3]*full_tet_vol)/denom_h3h4;
             long double d_h3h4 = (-pow(tetlistSorted[i][3],3)*slab3_up_vol+pow(tetlistSorted[i][3],3)*full_tet_vol)/denom_h3h4;
-
 
             // Step 9 calculations (exactly as in original, unchanged form)
             PositionVector vectorsHG(verticesH, verticesG);
@@ -2478,252 +2416,75 @@ public:
             long double d_h1h2_down = ( ( -a_h1h2 * pow(tetlistSorted[i][1], 3) - b_h1h2 * pow(tetlistSorted[i][1], 2) - c_h1h2 * tetlistSorted[i][1] ) -
                                        (-a_h2h3 * pow(tetlistSorted[i][1], 3) - b_h2h3 * pow(tetlistSorted[i][1], 2) - c_h2h3 * tetlistSorted[i][1] - d_h2h3_down) );
 
-
-//            // ----------------------------------------------------- PROPER TETRAHEDRAL VOLUME POLYNOMIALS ----------------------------------------------------- //
-//            // Directly accumulate, NO extra memory needed
-//            vx_delta_h1_sum[tetlistSorted[i][0]] += a_h1h2;
-//            vx_delta_h2_sum[tetlistSorted[i][0]] += b_h1h2;
-//            vx_delta_h3_sum[tetlistSorted[i][0]] += c_h1h2;
-//            vx_delta_h4_sum[tetlistSorted[i][0]] += (full_tet_vol + d_h1h2_down);
-
-//            vx_delta_h1_sum[tetlistSorted[i][1]] += (-a_h1h2 + a_h2h3);
-//            vx_delta_h2_sum[tetlistSorted[i][1]] += (-b_h1h2 + b_h2h3);
-//            vx_delta_h3_sum[tetlistSorted[i][1]] += (-c_h1h2 + c_h2h3);
-//            vx_delta_h4_sum[tetlistSorted[i][1]] += (-d_h1h2_down + d_h2h3_down);
-
-//            vx_delta_h1_sum[tetlistSorted[i][2]] += (-a_h2h3 + a_h3h4);
-//            vx_delta_h2_sum[tetlistSorted[i][2]] += (-b_h2h3 + b_h3h4);
-//            vx_delta_h3_sum[tetlistSorted[i][2]] += (-c_h2h3 + c_h3h4);
-//            vx_delta_h4_sum[tetlistSorted[i][2]] += (-d_h2h3_down + d_h3h4);
-
-//            vx_delta_h1_sum[tetlistSorted[i][3]] += (-a_h3h4);
-//            vx_delta_h2_sum[tetlistSorted[i][3]] += (-b_h3h4);
-//            vx_delta_h3_sum[tetlistSorted[i][3]] += (-c_h3h4);
-//            vx_delta_h4_sum[tetlistSorted[i][3]] += (-d_h3h4);
-
-
-
-//            // ------------------------------------------------------ SIMPLIFIED VERTEX COUNT POLYNOMIALS ----------------------------------------------------- //
-
-
-//            // Directly accumulate, NO extra memory needed
-//            vx_delta_h1_sum[tetlistSorted[i][0]] += 0;
-//            vx_delta_h2_sum[tetlistSorted[i][0]] += 0;
-//            vx_delta_h3_sum[tetlistSorted[i][0]] += 0;
-//            vx_delta_h4_sum[tetlistSorted[i][0]] += 1;
-
-//            vx_delta_h1_sum[tetlistSorted[i][1]] += 0;
-//            vx_delta_h2_sum[tetlistSorted[i][1]] += 0;
-//            vx_delta_h3_sum[tetlistSorted[i][1]] += 0;
-//            vx_delta_h4_sum[tetlistSorted[i][1]] += 1;
-
-//            vx_delta_h1_sum[tetlistSorted[i][2]] += 0;
-//            vx_delta_h2_sum[tetlistSorted[i][2]] += 0;
-//            vx_delta_h3_sum[tetlistSorted[i][2]] += 0;
-//            vx_delta_h4_sum[tetlistSorted[i][2]] += 1;
-
-//            vx_delta_h1_sum[tetlistSorted[i][3]] += 0;
-//            vx_delta_h2_sum[tetlistSorted[i][3]] += 0;
-//            vx_delta_h3_sum[tetlistSorted[i][3]] += 0;
-//            vx_delta_h4_sum[tetlistSorted[i][3]] += 1;
-
-
-//                        // Directly accumulate, NO extra memory needed
-//                        vx_delta_h1_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][0]] += full_tet_vol;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][1]] += full_tet_vol;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][2]] += full_tet_vol;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][3]] += full_tet_vol;
-
-
-//                        // Directly accumulate, NO extra memory needed
-//                        vx_delta_h1_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][0]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][0]] += full_tet_vol/4.f;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][1]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][1]] += full_tet_vol/4.f;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][2]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][2]] += full_tet_vol/4.f;
-
-//                        vx_delta_h1_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h2_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h3_sum[tetlistSorted[i][3]] += 0;
-//                        vx_delta_h4_sum[tetlistSorted[i][3]] += full_tet_vol/4.f;
-
-
-
-
-
-
-//            for (vtkm::Id i = 0; i < tetlistSorted.size(); ++i)
-//            {
-//                 // first slab is where the sliced tet produces a triangle face
-//                  vx_delta_sum_slab1[tetlistSorted[i][0]] += vx_delta_slab1;
-//                  fc_delta_sum_slab1[tetlistSorted[i][0]] += fc_delta_slab1;
-//                  ed_delta_sum_slab1[tetlistSorted[i][0]] += ed_delta_slab1;
-//                  // second slab is where the sliced tet produces a quad (two triangle faces)
-//                  // repeat ...
-//                  // third (last) slab is where the sliced tet produces a triangle face
-//                  // repeat ...
-//            }
-
             long double tmp;
 
             // Vertex 0
             tmp = a_h1h2;
             TRACK_MINMAX(tmp, min_a, max_a);
-            sumAbsA += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h1_sum[tetlistSorted[i][0]] += tmp;
+            locH1[tid][tetlistSorted[i][0]] += tmp;
 
             tmp = b_h1h2;
             TRACK_MINMAX(tmp, min_b, max_b);
-            sumAbsB += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h2_sum[tetlistSorted[i][0]] += tmp;
+            locH2[tid][tetlistSorted[i][0]] += tmp;
 
             tmp = c_h1h2;
             TRACK_MINMAX(tmp, min_c, max_c);
-            sumAbsC += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h3_sum[tetlistSorted[i][0]] += tmp;
+            locH3[tid][tetlistSorted[i][0]] += tmp;
 
             tmp = full_tet_vol + d_h1h2_down;
             TRACK_MINMAX(tmp, min_d, max_d);
-            sumAbsD += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h4_sum[tetlistSorted[i][0]] += tmp;
+            locH4[tid][tetlistSorted[i][0]] += tmp;
 
             // Vertex 1
             tmp = -a_h1h2 + a_h2h3;
             TRACK_MINMAX(tmp, min_a, max_a);
-            sumAbsA += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h1_sum[tetlistSorted[i][1]] += tmp;
+            locH1[tid][tetlistSorted[i][1]] += tmp;
 
             tmp = -b_h1h2 + b_h2h3;
             TRACK_MINMAX(tmp, min_b, max_b);
-            sumAbsB += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h2_sum[tetlistSorted[i][1]] += tmp;
+            locH2[tid][tetlistSorted[i][1]] += tmp;
 
             tmp = -c_h1h2 + c_h2h3;
             TRACK_MINMAX(tmp, min_c, max_c);
-            sumAbsC += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h3_sum[tetlistSorted[i][1]] += tmp;
+            locH3[tid][tetlistSorted[i][1]] += tmp;
 
             tmp = -d_h1h2_down + d_h2h3_down;
             TRACK_MINMAX(tmp, min_d, max_d);
-            sumAbsD += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h4_sum[tetlistSorted[i][1]] += tmp;
+            locH4[tid][tetlistSorted[i][1]] += tmp;
 
             // Vertex 2
             tmp = -a_h2h3 + a_h3h4;
             TRACK_MINMAX(tmp, min_a, max_a);
-            sumAbsA += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h1_sum[tetlistSorted[i][2]] += tmp;
+            locH1[tid][tetlistSorted[i][2]] += tmp;
 
             tmp = -b_h2h3 + b_h3h4;
             TRACK_MINMAX(tmp, min_b, max_b);
-            sumAbsB += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h2_sum[tetlistSorted[i][2]] += tmp;
+            locH2[tid][tetlistSorted[i][2]] += tmp;
 
             tmp = -c_h2h3 + c_h3h4;
             TRACK_MINMAX(tmp, min_c, max_c);
-            sumAbsC += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h3_sum[tetlistSorted[i][2]] += tmp;
+            locH3[tid][tetlistSorted[i][2]] += tmp;
 
             tmp = -d_h2h3_down + d_h3h4;
             TRACK_MINMAX(tmp, min_d, max_d);
-            sumAbsD += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h4_sum[tetlistSorted[i][2]] += tmp;
+            locH4[tid][tetlistSorted[i][2]] += tmp;
 
             // Vertex 3
             tmp = -a_h3h4;
             TRACK_MINMAX(tmp, min_a, max_a);
-            sumAbsA += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h1_sum[tetlistSorted[i][3]] += tmp;
+            locH1[tid][tetlistSorted[i][3]] += tmp;
 
             tmp = -b_h3h4;
             TRACK_MINMAX(tmp, min_b, max_b);
-            sumAbsB += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h2_sum[tetlistSorted[i][3]] += tmp;
+            locH2[tid][tetlistSorted[i][3]] += tmp;
 
             tmp = -c_h3h4;
             TRACK_MINMAX(tmp, min_c, max_c);
-            sumAbsC += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h3_sum[tetlistSorted[i][3]] += tmp;
+            locH3[tid][tetlistSorted[i][3]] += tmp;
 
             tmp = -d_h3h4;
             TRACK_MINMAX(tmp, min_d, max_d);
-            sumAbsD += fabsl(tmp); // new - track nominator of sum (abs(tmp) ) for the condition
-            vx_delta_h4_sum[tetlistSorted[i][3]] += tmp;
-
-            sumA = vx_delta_h1_sum[tetlistSorted[i][0]] + vx_delta_h1_sum[tetlistSorted[i][1]] + vx_delta_h1_sum[tetlistSorted[i][2]] + vx_delta_h1_sum[tetlistSorted[i][3]];
-            sumB = vx_delta_h2_sum[tetlistSorted[i][0]] + vx_delta_h2_sum[tetlistSorted[i][1]] + vx_delta_h2_sum[tetlistSorted[i][2]] + vx_delta_h2_sum[tetlistSorted[i][3]];
-            sumC = vx_delta_h3_sum[tetlistSorted[i][0]] + vx_delta_h3_sum[tetlistSorted[i][1]] + vx_delta_h3_sum[tetlistSorted[i][2]] + vx_delta_h3_sum[tetlistSorted[i][3]];
-            sumD = vx_delta_h4_sum[tetlistSorted[i][0]] + vx_delta_h4_sum[tetlistSorted[i][1]] + vx_delta_h4_sum[tetlistSorted[i][2]] + vx_delta_h4_sum[tetlistSorted[i][3]];
-
-
-
-
-
-            long double kappaA =
-                (fabsl(sumA) == 0.0L)
-                    ? -1.0L
-                    : sumAbsA / fabsl(sumA);
-
-            long double kappaB =
-                (fabsl(sumB) == 0.0L)
-                    ? -1.0L
-                    : sumAbsB / fabsl(sumB);
-
-            long double kappaC =
-                (fabsl(sumC) == 0.0L)
-                    ? -1.0L
-                    : sumAbsC / fabsl(sumC);
-
-            long double kappaD =
-                (fabsl(sumD) == 0.0L)
-                    ? -1.0L
-                    : sumAbsD / fabsl(sumD);
-
-
-            if(kappaA > max_condition_A)
-            {
-                max_condition_A = kappaA;
-            }
-
-            if(kappaB > max_condition_B)
-            {
-                max_condition_B = kappaB;
-            }
-
-            if(kappaC > max_condition_C)
-            {
-                max_condition_C = kappaC;
-            }
-
-            if(kappaD > max_condition_D)
-            {
-                max_condition_D = kappaD;
-            }
-
+            locH4[tid][tetlistSorted[i][3]] += tmp;
 
             if(fabsl(max_a) / fabsl(min_a) > max_dynamic_range_A)
             {
@@ -2742,7 +2503,6 @@ public:
                 max_dynamic_range_D = fabsl(max_d) / fabsl(min_d);
             }
 
-//            if
             total_dynamic_range_A += fabsl(max_a) / fabsl(min_a);
             total_dynamic_range_B += fabsl(max_b) / fabsl(min_b);
             total_dynamic_range_C += fabsl(max_c) / fabsl(min_c);
@@ -2757,16 +2517,23 @@ public:
                 if (bin >= NUM_BINS)
                     bin = NUM_BINS - 1;
 
+                #pragma omp atomic
                 histogram[bin]++;
             }
-
-
-//            long double total_dynamic_range = 0.0L;
-//            long double total_condition     = 0.0L;
-
-//            long double num_summations = 0.0L;
-
         }
+
+        // Merge thread-private scatter buffers into the global accumulators.
+        // Sum over threads of disjoint per-tet partials == serial scatter, so the
+        // merged vx_delta_* are identical to the serial run at any thread count.
+        for (int t = 0; t < nThreads; ++t)
+            for (vtkm::Id v = 0; v < num_sweep_values; ++v) {
+                vx_delta_h1_sum[v] += locH1[t][v];
+                vx_delta_h2_sum[v] += locH2[t][v];
+                vx_delta_h3_sum[v] += locH3[t][v];
+                vx_delta_h4_sum[v] += locH4[t][v];
+            }
+
+        const long double num_coef_summations = (long double)tetlistSorted.size();
 
         printf("Max Dynamic range A: %Le\n", max_dynamic_range_A);
         printf("Max Dynamic range B: %Le\n", max_dynamic_range_B);
@@ -2791,83 +2558,6 @@ public:
             printf("E%-2d (1e%-2d - 1e%-2d): %zu\n",
                    i, i, i + 1, histogram[i]);
         }
-
-        printf("Max Summation condition A: %Le\n", max_condition_A);
-        printf("Max Summation condition B: %Le\n", max_condition_B);
-        printf("Max Summation condition C: %Le\n", max_condition_C);
-        printf("Max Summation condition D: %Le\n", max_condition_D);
-
-
-//        printf("Range: Max D - Min A: %Le - %Le\n", max_a, min_a);
-//        printf("Range: Max C - Min B: %Le - %Le\n", max_b, min_b);
-//        printf("Range: Max B - Min C: %Le - %Le\n", max_c, min_c);
-//        printf("Range: Max A - Min D: %Le - %Le\n", max_d, min_d);
-
-//        printf("Dynamic range A: %Le\n", fabsl(max_a) / fabsl(min_a));
-//        printf("Dynamic range B: %Le\n", fabsl(max_b) / fabsl(min_b));
-//        printf("Dynamic range C: %Le\n", fabsl(max_c) / fabsl(min_c));
-//        printf("Dynamic range D: %Le\n", fabsl(max_d) / fabsl(min_d));
-
-//        //long double sumA = vx_delta_h1_sum[tetlistSorted[i][0]] + vx_delta_h1_sum[tetlistSorted[i][1]] + vx_delta_h1_sum[tetlistSorted[i][2]] + vx_delta_h1_sum[tetlistSorted[i][3]];
-//        //long double sumB = vx_delta_h2_sum[tetlistSorted[i][0]] + vx_delta_h2_sum[tetlistSorted[i][1]] + vx_delta_h2_sum[tetlistSorted[i][2]] + vx_delta_h2_sum[tetlistSorted[i][3]];
-//        //long double sumC = vx_delta_h3_sum[tetlistSorted[i][0]] + vx_delta_h3_sum[tetlistSorted[i][1]] + vx_delta_h3_sum[tetlistSorted[i][2]] + vx_delta_h3_sum[tetlistSorted[i][3]];
-//        //long double sumD = vx_delta_h4_sum[tetlistSorted[i][0]] + vx_delta_h4_sum[tetlistSorted[i][1]] + vx_delta_h4_sum[tetlistSorted[i][2]] + vx_delta_h4_sum[tetlistSorted[i][3]];
-
-//        long double kappaA =
-//            (fabsl(sumA) == 0.0L)
-//                ? INFINITY
-//                : sumAbsA / fabsl(sumA);
-
-//        long double kappaB =
-//            (fabsl(sumB) == 0.0L)
-//                ? INFINITY
-//                : sumAbsB / fabsl(sumB);
-
-//        long double kappaC =
-//            (fabsl(sumC) == 0.0L)
-//                ? INFINITY
-//                : sumAbsC / fabsl(sumC);
-
-//        long double kappaD =
-//            (fabsl(sumD) == 0.0L)
-//                ? INFINITY
-//                : sumAbsD / fabsl(sumD);
-
-//        printf("Summation condition A: %Le\n", kappaA);
-//        printf("Summation condition B: %Le\n", kappaB);
-//        printf("Summation condition C: %Le\n", kappaC);
-//        printf("Summation condition D: %Le\n", kappaD);
-
-
-
-
-/* THE FOLLOWING REQUIRES SWEEP ISOVALUE H */
-            // ==================== \/ Step 3: Deriving middle slab quad vertices P, Q, R, S \/ ==================== //
-
-//            // First we define control vectors for the middle quad within the middle slab ...
-//            // ... from our new middle slab points E F G H from Step 2:
-//            std::vector<PositionVector> vectorsBH;
-//            std::vector<PositionVector> vectorsEG;
-//            std::vector<PositionVector> vectorsFC;
-//            std::vector<PositionVector> vectorsBC;
-
-//            for (int i = 0; i < tetlistSorted.size(); i++)
-//            {
-//                vectorsBH.emplace_back(verticesB[i], verticesH[i]);
-//                vectorsEG.emplace_back(verticesE[i], verticesG[i]);
-//                vectorsFC.emplace_back(verticesF[i], verticesC[i]);
-//                vectorsBC.emplace_back(verticesB[i], verticesC[i]);
-
-//                // interpolation value will be same for all points E F G H:
-//                long double lerpEFGH = (long double)(h - teth2s[i]) / (long double)(teth3s[i] - teth2s[i]);
-
-//            }
-
-            // ==================== /\ Step 3: Deriving middle slab quad vertices P, Q, R, S /\ ==================== //
-/* THE PAST REQUIRES SWEEP ISOVALUE H */
-
-
-
 
         // ----------------------------------- PRE-PROCESS ----------------------------------- //
 
@@ -2896,10 +2586,10 @@ public:
         std::vector<long double> delta_h4_partial_pfixsum; // = 0.0l;
 
 
-        delta_h1_partial_pfixsum.resize(num_sweep_values); // 2024-11-18 updated sweep value contourTree.Arcs.GetNumberOfValues());
-        delta_h2_partial_pfixsum.resize(num_sweep_values); // 2024-11-18 updated sweep value contourTree.Arcs.GetNumberOfValues());contourTree.Arcs.GetNumberOfValues());
-        delta_h3_partial_pfixsum.resize(num_sweep_values); // 2024-11-18 updated sweep value contourTree.Arcs.GetNumberOfValues());contourTree.Arcs.GetNumberOfValues());
-        delta_h4_partial_pfixsum.resize(num_sweep_values); // 2024-11-18 updated sweep value contourTree.Arcs.GetNumberOfValues());contourTree.Arcs.GetNumberOfValues());
+        delta_h1_partial_pfixsum.resize(num_sweep_values);
+        delta_h2_partial_pfixsum.resize(num_sweep_values);
+        delta_h3_partial_pfixsum.resize(num_sweep_values);
+        delta_h4_partial_pfixsum.resize(num_sweep_values);
 
 
         for(int i = 0; i < coefficientweightList.size(); i++)
@@ -2908,7 +2598,7 @@ public:
             delta_h1_partial_pfixsum[i] = 0.0l;
             delta_h2_partial_pfixsum[i] = 0.0l;
             delta_h3_partial_pfixsum[i] = 0.0l;
-            delta_h3_partial_pfixsum[i] = 0.0l;
+            delta_h4_partial_pfixsum[i] = 0.0l;
         }// for each superparent, initialised four coefficients
 
         auto arcsPortal = contourTree.Arcs.ReadPortal();
@@ -2949,7 +2639,6 @@ public:
         // TODO: Assumption - for now, treat hyperarcs same as superarcs
         // NOTE: 2025-03-03 ran into the above assumption that breaks the code
         hyperarcDependentWeightCoeff.Allocate(contourTree.Hyperarcs.GetNumberOfValues());
-//        hyperarcDependentWeightCoeff.Allocate(contourTree.Superarcs.GetNumberOfValues()); // EXPLICIT-SNs
         auto hyperarcDependentWeightCoeffPortal = hyperarcDependentWeightCoeff.WritePortal();
 
         Coefficients SAlocalIntrinsic;
@@ -2984,12 +2673,6 @@ public:
 
         // Initialise the hyper{node/arc} weight arrays with 0s
         // (data below depends on the hyper{nodes/arcs}
-//        for (vtkm::Id sortedNode = 0; sortedNode < contourTree.Hypernodes.GetNumberOfValues(); sortedNode++)
-        // TODO: Assumption - for now, treat hyperarcs same as superarcs
-        // NOTE: 2025-03-03 ran into the above assumption that breaks the code
-        // NOTE: 2025-12-07 ran into the above assumption when simplifying on relabelled superstructure ...
-        //       ... as now it treats the hyperstructure as the superstructure
-//      removed 2025-12-07:  for (vtkm::Id sortedNode = 0; sortedNode < contourTree.Supernodes.GetNumberOfValues(); sortedNode++)
         for (vtkm::Id hyperNode = 0; hyperNode < contourTree.Hypernodes.GetNumberOfValues(); hyperNode++)
         {// per node in sorted order
             HAlocalDependent.h1 = 0.0l;
@@ -2997,29 +2680,19 @@ public:
             HAlocalDependent.h3 = 0.0l;
             HAlocalDependent.h4 = 0.0l;
 
-//            hyperarcDependentWeightCoeffPortal.Set(sortedNode, HAlocalDependent);
             hyperarcDependentWeightCoeffPortal.Set(hyperNode, HAlocalDependent);
         }// per node in sorted order
 
-
-        // TODO: Assumption - for now, treat hyperarcs same as superarcs
-        // NOTE: 2025-03-03 ran into the above assumption that breaks the code
-        // NOTE: 2025-12-07 ran into the above assumption when simplifying on relabelled superstructure ...
-        //       ... as now it treats the hyperstructure as the superstructure
-
         std::cout << "[SWEEP] - Compute Intrinsic, (from deltas, to sums per arc)" << std::endl;
 
-        std::vector<std::vector<vtkm::Id>> iterationSupernodes; // 2025-12-10 hack-resolved
-//        std::vector<vtkm::Id> translateSupernodes;
-
+        std::vector<std::vector<vtkm::Id>> iterationSupernodes;
         iterationSupernodes.resize(nIterations+1);
-//        iterationSupernodes.resize(contourTree.Rootnode+1);
         vtkm::Id loopIteration = 0;
         vtkm::Id loopSupernode = -1;
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
         std::cout << "iterationSNs:" << std::endl;
-#endif
+        #endif
         for (vtkm::Id sortedNode = 0; sortedNode < contourTree.Arcs.GetNumberOfValues(); sortedNode++)
         {// per node in sorted order, add its weight to its superparent
             vtkm::Id sortID = nodesPortal.Get(sortedNode);
@@ -3035,9 +2708,9 @@ public:
             // NEW: add explicit order for processing supernodes ...
             // ... after the Betti augmentation, supernodes are not processed in a continuous order
             // we use the first index as the iteration, following by the array of supernodes to be processed:
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
             std::cout << sortID << "\t" << superparent << "\t" << loopIteration << "\t" << MaskedIndex(whenTransferredPortal.Get(superparent)) << std::endl;
-#endif
+        #endif
 
             if(loopIteration != MaskedIndex(whenTransferredPortal.Get(superparent)))
             {
@@ -3048,14 +2721,12 @@ public:
             {
                 loopSupernode = superparent;
                 iterationSupernodes[loopIteration].push_back(loopSupernode);
-
-//                contourTree.translateSupernodes.push_back(loopSupernode);
             }
 
 
         }//per node in sorted order, added its weight to its superparent
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
         std::cout << "iterationSupernodes.size() = " << iterationSupernodes.size() << std::endl;
         std::cout << "iterationSupernodes[0].size() = " << iterationSupernodes[0].size() << std::endl;
 
@@ -3077,13 +2748,13 @@ public:
         }
 
         std::cout << std::endl;
-#endif
+        #endif
 
 
         std::cout << "    " << RED << std::setw(38) << std::left << "TOTAL SWEEP TIME"
                       << ": " << sweep_total_timer.GetElapsedTime() << " seconds" << RESET << std::endl;
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
         std::cout << "Superparent Local Intrinsic Coeffs:" << std::endl;
         for (vtkm::Id sp = 0; sp < contourTree.Supernodes.GetNumberOfValues(); sp++)
         {
@@ -3093,11 +2764,11 @@ public:
                       << superarcIntrinsicWeightCoeffPortal.Get(sp).h3 << "\t"
                       << superarcIntrinsicWeightCoeffPortal.Get(sp).h4 << std::endl;
         }
-#endif
+        #endif
 
 
 
-std::cout << "// ================================= ITERATIONS =================================== //" << std::endl;
+        std::cout << "// ================================= ITERATIONS =================================== //" << std::endl;
 
         std::cout << "[HYPERSWEEP] - Compute Transfers, Dependents" << std::endl;
 
@@ -3107,51 +2778,11 @@ std::cout << "// ================================= ITERATIONS ==================
         // now iterate, propagating weights inwards
         // try to run for one more iteration to capture the whole tree
 
-
-//        // original iteration sequence: 2025-12-10
-//        iterationSupernodes.push_back({0, 1, 2, 3});
-//        iterationSupernodes.push_back({4, 5});
-//        iterationSupernodes.push_back({6, 7});
-//        iterationSupernodes.push_back({8});
-//        iterationSupernodes.push_back({9});
-
-        // EXPLICIT-SNs
-
-        // relabelled iteration sequence:
-//        iterationSupernodes.push_back({0, 1, 2, 3});                // same
-//        iterationSupernodes.push_back({4, 5});                      // same
-//        iterationSupernodes.push_back({6, 10, 11, 7, 12, 13});      // insert 10 11 (6) and 12 13 (7)
-////        iterationSupernodes.push_back({6, 7, 10, 11, 12, 13});      // insert 10 11 (6) and 12 13 (7)
-//        iterationSupernodes.push_back({8, 14, 15, 16, 17, 18, 19}); // insert 14 15 16 17 18 19
-//        iterationSupernodes.push_back({9});                         // same
-
-#if DEBUG_PRINT_PACTBD
-        std::cout << "For deriving the iteration vector from the whenTransferredPortal" << std::endl;
-        for(int i = 0; i < whenTransferredPortal.GetNumberOfValues(); i++)
-        {
-            std::cout << i << "\t" << MaskedIndex(whenTransferredPortal.Get(i)) << std::endl;
-        }
-#endif
-
-
-
         // for all iterations:
         long double minTerm, termMin;
-        minTerm = termMin = 0.0l; // -LDBL_MAX;
+        minTerm = termMin = 0.0l;
         long double maxTerm, termMax;
         termMax = maxTerm = LDBL_MAX;
-
-        // nominator of the summation condition number
-        long double sumAbsA = 0.0L;
-        long double sumAbsB = 0.0L;
-        long double sumAbsC = 0.0L;
-        long double sumAbsD = 0.0L;
-
-        // totals of per-coefficient denominators for the summation condition number
-        long double sumA;
-        long double sumB;
-        long double sumC;
-        long double sumD;
 
         long double max_dynamic_range = 0.0L;
         long double max_condition     = 0.0L;
@@ -3176,8 +2807,7 @@ std::cout << "// ================================= ITERATIONS ==================
           // ... therefore, we replace the {first/last}Supernode id's with an explicit array ...
           // ... for each iteration
 
-
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
 
           std::cout << "first -> last (SN)\t" << firstSupernode << "\t" << lastSupernode << std::endl;
           std::cout << "first -> last (HN)\t" << firstHypernode << "\t" << lastHypernode << std::endl;
@@ -3189,7 +2819,7 @@ std::cout << "// ================================= ITERATIONS ==================
               std::cout << iterationSupernodes[iteration][i] << "\t";
           }
           std::cout << std::endl;
-#endif
+        #endif
 
           // Recall that the superarcs are sorted by (iteration, hyperarc), & that all superarcs for a given hyperarc are processed
           // in the same iteration.  Assume therefore that:
@@ -3220,20 +2850,19 @@ std::cout << "// ================================= ITERATIONS ==================
 
           std::map<vtkm::Id, vtkm::Id> tailends;
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
           std::cout << "Tailends:" << std::endl;
-#endif
+        #endif
           for (vtkm::Id supernode = 0; supernode < contourTree.Supernodes.GetNumberOfValues(); supernode++)
           {
               vtkm::Id superNode = supernodesPortal.Get(supernode);
               tailends.insert(std::make_pair(superNode, supernodesPortal.Get(MaskedIndex(superarcsPortal.Get(supernode)))));
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
               std::cout << superNode << "\t" << supernodesPortal.Get(MaskedIndex(superarcsPortal.Get(supernode))) << std::endl;
-#endif
+        #endif
           }
 
           // so, step 1: add xfer + int & store in dependent weight
-//          for (vtkm::Id supernode = firstSupernode; supernode < lastSupernode; supernode++) EXPLICIT-SNs
           for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
           {
             vtkm::Id supernode = iterationSupernodes[iteration][i];
@@ -3245,12 +2874,9 @@ std::cout << "// ================================= ITERATIONS ==================
           }
 
           // so, step 1: add xfer + int & store in dependent weight
-//          for (vtkm::Id supernode = firstSupernode; supernode < lastSupernode; supernode++) EXPLICIT-SNs
           for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
           {
             vtkm::Id supernode = iterationSupernodes[iteration][i];
-
-//            std::cout << "(@" << supernode << ")" << std::endl;
 
             step1Dependent.h1 = supernodeTransferWeightCoeffPortal.Get(supernode).h1 + superarcIntrinsicWeightCoeffPortal.Get(supernode).h1;
             step1Dependent.h2 = supernodeTransferWeightCoeffPortal.Get(supernode).h2 + superarcIntrinsicWeightCoeffPortal.Get(supernode).h2;
@@ -3260,27 +2886,18 @@ std::cout << "// ================================= ITERATIONS ==================
             superarcDependentWeightCoeffPortal.Set(supernode, step1Dependent);
           }
 
-          //          std::cout << firstSupernode << " - " << superarcDependentWeightPortal.Get(firstSupernode) << std::endl;
           // step 2: perform prefix sum on the dependent weight range
-//          for (vtkm::Id supernode = firstSupernode + 1; supernode < lastSupernode; supernode++) EXPLICIT-SNs
           for(int i = 1; i < iterationSupernodes[iteration].size(); i++)
           {
             vtkm::Id supernode         = iterationSupernodes[iteration][i];
             vtkm::Id supernodePrevious = iterationSupernodes[iteration][i-1]; // 2025-12-07 fix - SAs no longer continuous
 
-//            superarcDependentWeightPortal.Set(supernode,
-//                                              superarcDependentWeightPortal.Get(supernode) +
-//                                                superarcDependentWeightPortal.Get(supernode - 1));
-
             superarcDependentWeightPortal.Set(supernode,
                                               superarcDependentWeightPortal.Get(supernode) +
                                                 superarcDependentWeightPortal.Get(supernodePrevious));
-
-            //std::cout << superarcDependentWeightPortal.Get(supernode) << " "; // + superarcDependentWeightPortal.Get(supernode - 1) << " ";
           }
 
           // step 2: perform prefix sum on the dependent weight range
-//          for (vtkm::Id supernode = firstSupernode + 1; supernode < lastSupernode; supernode++) EXPLICIT-SNs
           for(int i = 1; i < iterationSupernodes[iteration].size(); i++)
           {
             vtkm::Id supernode = iterationSupernodes[iteration][i];
@@ -3291,139 +2908,72 @@ std::cout << "// ================================= ITERATIONS ==================
               step2Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 + superarcDependentWeightCoeffPortal.Get(supernodePrevious).h3;
               step2Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 + superarcDependentWeightCoeffPortal.Get(supernodePrevious).h4;
 
-//              2025-12-07 removed:
-//              step2Dependent.h1 = superarcDependentWeightCoeffPortal.Get(supernode).h1 + superarcDependentWeightCoeffPortal.Get(supernode-1).h1;
-//              step2Dependent.h2 = superarcDependentWeightCoeffPortal.Get(supernode).h2 + superarcDependentWeightCoeffPortal.Get(supernode-1).h2;
-//              step2Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 + superarcDependentWeightCoeffPortal.Get(supernode-1).h3;
-//              step2Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 + superarcDependentWeightCoeffPortal.Get(supernode-1).h4;
-
               superarcDependentWeightCoeffPortal.Set(supernode, step2Dependent);
           }
 
-//          // per iteration:
-//          long double minTerm, termMin;
-//          minTerm = termMin = 0.0l; // -LDBL_MAX;
-//          long double maxTerm, termMax;
-//          termMax = maxTerm = LDBL_MAX;
+        // !!! CONVERTING FROM COEFFICIENT BASED TO SIMPLE(VALUE-TYPE) FOR DEPENDENT WEIGHTS !!! //
+        #if DEBUG_PRINT_PACTBD
+        std::cout << "!!! CONVERTING FROM COEFFICIENT BASED TO SIMPLE(VALUE-TYPE) FOR DEPENDENT WEIGHTS !!!" << std::endl;
+        #endif
+        for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
+        {
+            vtkm::Id supernode = iterationSupernodes[iteration][i];
 
-//          // nominator of the summation condition number
-//          long double sumAbsA = 0.0L;
-//          long double sumAbsB = 0.0L;
-//          long double sumAbsC = 0.0L;
-//          long double sumAbsD = 0.0L;
+            vtkm::Id superNode = supernodesPortal.Get(supernode);
 
-//          // totals of per-coefficient denominators for the summation condition number
-//          long double sumA;
-//          long double sumB;
-//          long double sumC;
-//          long double sumD;
+            long double a_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h1 * std::pow(tailends[superNode], 3);
+            long double b_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h2 * std::pow(tailends[superNode], 2);
+            long double c_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h3 * tailends[superNode];
+            long double d_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h4;
 
-//          long double max_dynamic_range = 0.0L;
-//          long double max_condition     = 0.0L;
+            long double sumAbsA = fabsl(a_coeff);
+            long double sumAbsB = fabsl(b_coeff);
+            long double sumAbsC = fabsl(c_coeff);
+            long double sumAbsD = fabsl(d_coeff);
 
-//          long double total_dynamic_range = 0.0L;
-//          long double total_condition     = 0.0L;
+            long double sumA = fabsl(a_coeff + b_coeff + c_coeff + d_coeff);
 
-//          long double num_summations = 0.0L;
+            termMin = std::min({fabsl(a_coeff),
+                                fabsl(b_coeff),
+                                fabsl(c_coeff),
+                                fabsl(d_coeff)});
 
+            termMax = std::max({fabsl(a_coeff),
+                                fabsl(b_coeff),
+                                fabsl(c_coeff),
+                                fabsl(d_coeff)});
 
-// !!! CONVERTING FROM COEFFICIENT BASED TO SIMPLE(VALUE-TYPE) FOR DEPENDENT WEIGHTS !!! //
-#if DEBUG_PRINT_PACTBD
-std::cout << "!!! CONVERTING FROM COEFFICIENT BASED TO SIMPLE(VALUE-TYPE) FOR DEPENDENT WEIGHTS !!!" << std::endl;
-#endif
-//for (vtkm::Id supernode = firstSupernode; supernode < lastSupernode; supernode++) // EXPLICIT-SNs
-for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
-{
-    vtkm::Id supernode = iterationSupernodes[iteration][i];
+            long double kappa =
+                (fabsl(sumA) == 0.0L)
+                    ? 0.0L
+                    : (sumAbsA + sumAbsB + sumAbsC + sumAbsD) / fabsl(sumA);
 
-//    std::cout << "(" << supernode << ")" << std::endl;
+            if( (termMax / termMin) > max_dynamic_range)
+            {
+                if (termMin > DBL_EPSILON)
+                    max_dynamic_range = (termMax / termMin);
+            }
 
-    vtkm::Id superNode = supernodesPortal.Get(supernode);
+            if( kappa > max_condition)
+            {
+                max_condition = kappa;
+            }
 
-    long double a_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h1 * std::pow(tailends[superNode], 3);
-    long double b_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h2 * std::pow(tailends[superNode], 2);
-    long double c_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h3 * tailends[superNode];
-    long double d_coeff = superarcDependentWeightCoeffPortal.Get(supernode).h4;
+            if (termMin > DBL_EPSILON)
+            {
+                total_dynamic_range  +=(termMax / termMin);
+            }
+            total_condition      += kappa;
 
-    sumAbsA += fabsl(a_coeff);
-    sumAbsB += fabsl(b_coeff);
-    sumAbsC += fabsl(c_coeff);
-    sumAbsD += fabsl(d_coeff);
+            num_summations+= 1.0L;
 
-    sumA = fabsl(a_coeff + b_coeff + c_coeff + d_coeff);
+            // NEW: 2025-01-24 actually save the value to the dependent array SADWP:
+            superarcDependentWeightPortal.Set(supernode, a_coeff + b_coeff + c_coeff + d_coeff);
+        #if DEBUG_PRINT_PACTBD
+            std::cout << supernode << "\t" << a_coeff + b_coeff + c_coeff + d_coeff << std::endl;
+        #endif
 
-
-//    TRACK_MINMAX(a_coeff, minTerm, maxTerm);
-//    TRACK_MINMAX(b_coeff, minTerm, maxTerm);
-//    TRACK_MINMAX(c_coeff, minTerm, maxTerm);
-//    TRACK_MINMAX(d_coeff, minTerm, maxTerm);
-
-    termMin = std::min({fabsl(a_coeff),
-                        fabsl(b_coeff),
-                        fabsl(c_coeff),
-                        fabsl(d_coeff)});
-
-    termMax = std::max({fabsl(a_coeff),
-                        fabsl(b_coeff),
-                        fabsl(c_coeff),
-                        fabsl(d_coeff)});
-
-//    printf("Polynomial Term Dynamic Range (with termMin/Max): %Le\n", termMax / termMin);
-//    printf("Polynomial Term Dynamic Range (with TRACK_MINMAX): %Le\n", maxTerm / minTerm);
-
-    long double kappa =
-        (fabsl(sumA) == 0.0L)
-            ? 0.0L
-            : (sumAbsA + sumAbsB + sumAbsC + sumAbsD) / fabsl(sumA);
-
-//    printf("Polynomial condition number: %Le\n", kappa);
-
-    if( (termMax / termMin) > max_dynamic_range)
-    {
-        if (termMin > DBL_EPSILON)
-            max_dynamic_range = (termMax / termMin);
-    }
-
-    if( kappa > max_condition)
-    {
-        max_condition = kappa;
-    }
-
-    if (termMin > DBL_EPSILON)
-    {
-        total_dynamic_range  +=(termMax / termMin);
-    }
-    total_condition      += kappa;
-
-    num_summations+= 1.0L;
-
-
-
-    // NEW: 2025-01-24 actually save the value to the dependent array SADWP:
-    superarcDependentWeightPortal.Set(supernode, a_coeff + b_coeff + c_coeff + d_coeff);
-#if DEBUG_PRINT_PACTBD
-    std::cout << supernode << "\t" << a_coeff + b_coeff + c_coeff + d_coeff << std::endl;
-#endif
-
-}
-//    // per iteration
-//    printf("Max Polynomial Term Dynamic Range (with termMin/Max): %Le\n", max_dynamic_range);
-//    printf("Max Polynomial condition number: %Le\n", max_condition);
-//    printf("AVG Polynomial condition number: %Le\n", total_condition / num_summations);
-//    printf("AVG Polynomial Term Dynamic Range (with termMin/Max): %Le\n", total_dynamic_range / num_summations);
-
-
-
-//        std::vector<vtkm::Id> hyperparents = {0,1,2,3,4,5,6,7,8,9,// }; //,
-//                                              6,6,7,7,8,8,8,8,8,8}; // 2025-12-10 with betti hack-resolved
-
-//        std::cout << "Manual vs real hyperparents:" << std::endl;
-//        for(int i = 0; i < hyperparents.size(); i++)
-//        {
-//            std::cout << i << "\t" << hyperparents[i] << "\t" << hyperparentsPortal.Get(i) << std::endl;
-//        }
-
-
+        }
 
           // step 3: subtract out the dependent weight of the prefix to the entire hyperarc.
           // This will be a transfer, but for now, it's easier to show it in serial.
@@ -3431,28 +2981,26 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
           // As a bonus, note that we test > firstsupernode, not >=.
           // This is because we've got unsigned integers, & otherwise it will not terminate
           // But the first is always correct anyway (same reason as the short-cut termination on hyperparent), so we're fine
-//          for (vtkm::Id supernode = lastSupernode - 1; supernode > firstSupernode; supernode--) EXPLICIT-SNs
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
           std::cout << "UPDATED SN DEPENDENT:" << std::endl;
-#endif
+        #endif
           for(int i = iterationSupernodes[iteration].size()-1; i > 0; i--)
           {
             vtkm::Id supernode = iterationSupernodes[iteration][i];
 
-//          { // per supernode
             // retrieve the hyperparent & convert to a supernode ID
             vtkm::Id hyperparent = hyperparentsPortal.Get(supernode);
             vtkm::Id hyperparentSuperID = hypernodesPortal.Get(hyperparent);
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
             std::cout << "sn(" << supernode << ") hp(" << hyperparent << ") hpsid(" << hyperparentSuperID << ") ";
-#endif
+        #endif
 
             // if the hyperparent is the first in the sequence, dependent weight is already correct
             if (hyperparent == firstHypernode)
             {
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
               std::cout << std::endl;
-#endif
+        #endif
               continue;
             }
 
@@ -3470,62 +3018,27 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
 
             if (lastSuperarc >= 0)
             {
-//                vtkm::Id lastHPSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-
                 superarcDependentWeightPortal.Set(
                   supernode,
                   superarcDependentWeightPortal.Get(supernode) -
                     superarcDependentWeightPortal.Get(lastSuperarc));
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
                 std::cout << supernode << "\t" << superarcDependentWeightPortal.Get(supernode) << std::endl;
-#endif
+        #endif
 
             }
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
             else
             {
               std::cout << "Value not found\n";
             }
-#endif
-
-
-//            // 2025-12-07:
-//            auto it = std::find(hyperparents.rbegin(), hyperparents.rend(), hyperparentSuperID - 1);
-//            if (it != hyperparents.rend())
-//            {
-//                vtkm::Id lastHPSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-//                std::cout << "lasthp(" << lastHPSuperarc << ")\n";
-
-//                superarcDependentWeightPortal.Set(
-//                  supernode,
-//                  superarcDependentWeightPortal.Get(supernode) -
-//                    superarcDependentWeightPortal.Get(lastHPSuperarc));
-
-//                std::cout << supernode << "\t" << superarcDependentWeightPortal.Get(supernode) << std::endl;
-
-//            }
-//            else {
-//                std::cout << "Value not found\n";
-//            }
-            // end of 2025-12-07
-
-//            // old
-//            // otherwise, subtract out the dependent weight *immediately* before the hyperparent's supernode
-//            superarcDependentWeightPortal.Set(
-//              supernode,
-//              superarcDependentWeightPortal.Get(supernode) -
-//                superarcDependentWeightPortal.Get(hyperparentSuperID - 1));
-
-//            std::cout << supernode << "\t" << superarcDependentWeightPortal.Get(supernode) << std::endl;
-
+        #endif
 
           } // per supernode
 
-//          for (vtkm::Id supernode = lastSupernode - 1; supernode > firstSupernode; supernode--) EXPLICIT-SNs
-        for(int i = iterationSupernodes[iteration].size()-1; i > 0; i--)
-        {
-          vtkm::Id supernode = iterationSupernodes[iteration][i];
-//          { // per supernode
+          for(int i = iterationSupernodes[iteration].size()-1; i > 0; i--)
+          {
+            vtkm::Id supernode = iterationSupernodes[iteration][i];
             // retrieve the hyperparent & convert to a supernode ID
             vtkm::Id hyperparent = hyperparentsPortal.Get(supernode);
             vtkm::Id hyperparentSuperID = hypernodesPortal.Get(hyperparent);
@@ -3547,72 +3060,33 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
 
             if (lastSuperarc >= 0)
             {
-//                vtkm::Id lastHPSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
                 std::cout << "lasthp(" << lastSuperarc << ")\n";
-#endif
+        #endif
 
-                // 2026-01-17 this broke the intrinsic weight computation
-//                step3Dependent.h1 = superarcDependentWeightCoeffPortal.Get(supernode).h1 - superarcDependentWeightCoeffPortal.Get(lastSuperarc).h1;
-//                step3Dependent.h2 = superarcDependentWeightCoeffPortal.Get(supernode).h2 - superarcDependentWeightCoeffPortal.Get(lastSuperarc).h2;
-//                step3Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 - superarcDependentWeightCoeffPortal.Get(lastSuperarc).h3;
-//                step3Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 - superarcDependentWeightCoeffPortal.Get(lastSuperarc).h4;
-                // restored to as before:
                 step3Dependent.h1 = superarcDependentWeightCoeffPortal.Get(supernode).h1 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h1;
                 step3Dependent.h2 = superarcDependentWeightCoeffPortal.Get(supernode).h2 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h2;
                 step3Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h3;
                 step3Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h4;
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
                 std::cout << supernode << "\t" << superarcDependentWeightPortal.Get(supernode) << std::endl;
-#endif
+        #endif
             }
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
             else
             {
               std::cout << "Value not found\n";
             }
-#endif
+        #endif
 
-
-//            // 2025-12-07:
-//            auto it = std::find(hyperparents.rbegin(), hyperparents.rend(), hyperparentSuperID - 1);
-//            if (it != hyperparents.rend())
-//            {
-//                vtkm::Id lastHPSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-//                std::cout << "lasthp(" << lastHPSuperarc << ")\n";
-
-//                step3Dependent.h1 = superarcDependentWeightCoeffPortal.Get(supernode).h1 - superarcDependentWeightCoeffPortal.Get(lastHPSuperarc).h1;
-//                step3Dependent.h2 = superarcDependentWeightCoeffPortal.Get(supernode).h2 - superarcDependentWeightCoeffPortal.Get(lastHPSuperarc).h2;
-//                step3Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 - superarcDependentWeightCoeffPortal.Get(lastHPSuperarc).h3;
-//                step3Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 - superarcDependentWeightCoeffPortal.Get(lastHPSuperarc).h4;
-
-//                std::cout << supernode << "\t" << superarcDependentWeightPortal.Get(supernode) << std::endl;
-
-//            }
-//            else {
-//                std::cout << "Value not found\n";
-//            }
-
-
-//            // old
-//            step3Dependent.h1 = superarcDependentWeightCoeffPortal.Get(supernode).h1 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h1;
-//            step3Dependent.h2 = superarcDependentWeightCoeffPortal.Get(supernode).h2 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h2;
-//            step3Dependent.h3 = superarcDependentWeightCoeffPortal.Get(supernode).h3 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h3;
-//            step3Dependent.h4 = superarcDependentWeightCoeffPortal.Get(supernode).h4 - superarcDependentWeightCoeffPortal.Get(hyperparentSuperID - 1).h4;
-
-            // otherwise, subtract out the dependent weight *immediately* before the hyperparent's supernode
             superarcDependentWeightCoeffPortal.Set(supernode, step3Dependent);
 
           } // per supernode
 
-// 2025-12-07 moved one loop up
-//        std::vector<vtkm::Id> hyperparents = {0,1,2,3,4,5,6,7,8,9,
-//                                              6,6,7,7,8,8,8,8,8,8};
-
           // step 4: transfer the dependent weight to the hyperarc's target supernode
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
           std::cout << "HYPERNODE DEPENDENTS:" << std::endl;
-#endif
+        #endif
           for (vtkm::Id hypernode = firstHypernode; hypernode < lastHypernode; hypernode++)
           { // per hypernode
             // last superarc for the hyperarc
@@ -3620,7 +3094,7 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
             // special case for the last hyperarc
             if (hypernode == contourTree.Hypernodes.GetNumberOfValues() - 1)
               // take the last superarc in the array
-              lastSuperarc = contourTree.Rootnode; //9; // contourTree. Supernodes.GetNumberOfValues() - 1;
+              lastSuperarc = contourTree.Rootnode;
             else
             {
                 // otherwise, take the next hypernode's ID and subtract 1
@@ -3636,7 +3110,7 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
                   }
                 }
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
                 if (lastSuperarc >= 0)
                 {
                   std::cout << "Last index: " << lastSuperarc << "\n";
@@ -3645,29 +3119,16 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
                 {
                   std::cout << "Value not found\n";
                 }
-#endif
-
-
-//                // 2025-12-07 with std::vector:
-//                auto it = std::find(hyperparents.rbegin(), hyperparents.rend(), hypernode);
-
-//                if (it != hyperparents.rend())
-//                {
-//                    lastSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-//                    std::cout << "Last index: " << lastSuperarc << "\n";
-//                }
-//                else {
-//                    std::cout << "Value not found\n";
-//                }
+        #endif
             }
 
             // now, given the last superarc for the hyperarc, transfer the dependent weight
 
             hyperarcDependentWeightPortal.Set(hypernode,
                                               superarcDependentWeightPortal.Get(lastSuperarc));
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
             std::cout << "hn-" << hypernode << "\t" << hyperarcDependentWeightPortal.Get(hypernode) << std::endl;
-#endif
+        #endif
 
             // note that in parallel, this will have to be split out as a sort & partial sum in another array
             vtkm::Id hyperarcTarget = MaskedIndex(hyperarcsPortal.Get(hypernode));
@@ -3686,7 +3147,7 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
             // special case for the last hyperarc
             if (hypernode == contourTree.Hypernodes.GetNumberOfValues() - 1)
               // take the last superarc in the array
-              lastSuperarc = contourTree.Rootnode; // 9; //contourTree.Supernodes.GetNumberOfValues() - 1;
+              lastSuperarc = contourTree.Rootnode;
             else
             {
               // otherwise, take the next hypernode's ID and subtract 1
@@ -3703,7 +3164,7 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
               }
 
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
               if (lastSuperarc >= 0)
               {
                 std::cout << "Last index: " << lastSuperarc << "\n";
@@ -3712,22 +3173,7 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
               {
                 std::cout << "Value not found\n";
               }
-#endif
-              // 2025-12-16 end
-
-//              // 2025-12-07:
-//                auto it = std::find(hyperparents.rbegin(), hyperparents.rend(), hypernode);
-
-//                if (it != hyperparents.rend())
-//                {
-//                    lastSuperarc = hyperparents.size() - 1 - std::distance(hyperparents.rbegin(), it);
-//                    std::cout << "Last index: " << lastSuperarc << "\n";
-//                }
-//                else {
-//                    std::cout << "Value not found\n";
-//                }
-//              // 2025-12-07 end
-
+        #endif
             }
 
             step4HyperarcDependent.h1 = superarcDependentWeightCoeffPortal.Get(lastSuperarc).h1;
@@ -3746,15 +3192,11 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
             step4SupernodeTransfer.h3 = supernodeTransferWeightCoeffPortal.Get(hyperarcTarget).h3 + hyperarcDependentWeightCoeffPortal.Get(hypernode).h3;
             step4SupernodeTransfer.h4 = supernodeTransferWeightCoeffPortal.Get(hyperarcTarget).h4 + hyperarcDependentWeightCoeffPortal.Get(hypernode).h4;
 
-            // now, given the last superarc for the hyperarc, transfer the dependent weight
-//            hyperarcDependentWeightCoeffPortal.Set(hypernode, step4HyperarcDependent);
-
             supernodeTransferWeightCoeffPortal.Set(hyperarcTarget, step4SupernodeTransfer);
 
           } // per hypernode
 
 
-//          for (vtkm::Id supernode = firstSupernode; supernode < lastSupernode; supernode++) EXPLICIT-SNs
           for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
           {
             vtkm::Id supernode = iterationSupernodes[iteration][i];
@@ -3768,18 +3210,6 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
 
             // NEW: 2025-01-24 actually save the value to the dependent array SADWP:
             superarcDependentWeightPortal.Set(supernode, a_coeff + b_coeff + c_coeff + d_coeff);
-
-
-//            TRACK_MINMAX(a_coeff, minTerm, maxTerm);
-//            TRACK_MINMAX(b_coeff, minTerm, maxTerm);
-//            TRACK_MINMAX(c_coeff, minTerm, maxTerm);
-//            TRACK_MINMAX(d_coeff, minTerm, maxTerm);
-
-//        //    termMin = std::min(fabsl(a_coeff), fabsl(b_coeff), fabsl(c_coeff), fabsl(d_coeff));
-//        //    termMax = std::max(fabsl(a_coeff), fabsl(b_coeff), fabsl(c_coeff), fabsl(d_coeff));
-
-//        //    printf("Polynomial Term Dynamic Range (with termMin/Max): %Le\n", termMax / termMin);
-//            printf("Polynomial Term Dynamic Range (with TRACK_MINMAX): %Le\n", maxTerm / minTerm);
 
             a_coeff = supernodeTransferWeightCoeffPortal.Get(supernode).h1 * std::pow(tailends[superNode], 3);
             b_coeff = supernodeTransferWeightCoeffPortal.Get(supernode).h2 * std::pow(tailends[superNode], 2);
@@ -3801,69 +3231,66 @@ for(int i = 0; i < iterationSupernodes[iteration].size(); i++)
         printf("Max Polynomial condition number: %Le\n", max_condition);
         printf("AVG Polynomial condition number: %Le\n", total_condition / num_summations);
 
-#if DEBUG_PRINT_PACTBD
-std::cout << std::endl << "REINITILISING TRANSFER" << std::endl;
-#endif
-for(int i = 0; i < supernodeTransferWeightPortal.GetNumberOfValues(); i++)
-{
-    supernodeTransferWeightPortal.Set(i, 0.0l);
-}
-
-vtkm::Id previousParent = -1;
-
-// 2025-03-09 RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS:
-for (vtkm::Id sortedNode = 0; sortedNode < contourTree.Arcs.GetNumberOfValues(); sortedNode++)
-{
-    vtkm::Id sortID = nodesPortal.Get(sortedNode);
-    vtkm::Id superparent = superparentsPortal.Get(sortID);
-    vtkm::Id hyperparent = hyperparentsPortal.Get(superparent); // uncommented 2025-03-03
-
-    vtkm::Id nextSortID = (sortedNode+1 == contourTree.Arcs.GetNumberOfValues()) ? 0 : nodesPortal.Get(sortedNode+1);
-    vtkm::Id nextSuperparent = superparentsPortal.Get(nextSortID);
-//            vtkm::Id nextHyperparent = hyperparentsPortal.Get(nextSuperparent); // uncommented 2025-03-03
-
-    vtkm::Id supertarget = MaskedIndex(superarcsPortal.Get(MaskedIndex(superparent))); //vtkm::cont::ArrayGetValue(superparent, contourTree.Superarcs);
-    vtkm::Id hyperarcTarget = MaskedIndex(hyperarcsPortal.Get(hyperparent));
-
-    if(superparent != previousParent )
-    {
-        if(supertarget)
+        #if DEBUG_PRINT_PACTBD
+        std::cout << std::endl << "REINITILISING TRANSFER" << std::endl;
+        #endif
+        for(int i = 0; i < supernodeTransferWeightPortal.GetNumberOfValues(); i++)
         {
-            supernodeTransferWeightPortal.Set(supertarget,
-                                              supernodeTransferWeightPortal.Get(supertarget)+superarcDependentWeightPortal.Get(superparent));
+            supernodeTransferWeightPortal.Set(i, 0.0l);
         }
 
-        previousParent = superparent;
-    }
+        vtkm::Id previousParent = -1;
+
+        // 2025-03-09 RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS:
+        for (vtkm::Id sortedNode = 0; sortedNode < contourTree.Arcs.GetNumberOfValues(); sortedNode++)
+        {
+            vtkm::Id sortID = nodesPortal.Get(sortedNode);
+            vtkm::Id superparent = superparentsPortal.Get(sortID);
+            vtkm::Id hyperparent = hyperparentsPortal.Get(superparent); // uncommented 2025-03-03
+
+            vtkm::Id nextSortID = (sortedNode+1 == contourTree.Arcs.GetNumberOfValues()) ? 0 : nodesPortal.Get(sortedNode+1);
+            vtkm::Id nextSuperparent = superparentsPortal.Get(nextSortID);
+
+            vtkm::Id supertarget = MaskedIndex(superarcsPortal.Get(MaskedIndex(superparent))); //vtkm::cont::ArrayGetValue(superparent, contourTree.Superarcs);
+            vtkm::Id hyperarcTarget = MaskedIndex(hyperarcsPortal.Get(hyperparent));
+
+            if(superparent != previousParent )
+            {
+                if(supertarget)
+                {
+                    supernodeTransferWeightPortal.Set(supertarget,
+                                                      supernodeTransferWeightPortal.Get(supertarget)+superarcDependentWeightPortal.Get(superparent));
+                }
+
+                previousParent = superparent;
+            }
 
 
-}
+        }
 
-// 2025-03-09 RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS:
-#if DEBUG_PRINT_PACTBD
-std::cout << "RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS" << std::endl;
-#endif
-for(int i = 0; i < superarcIntrinsicWeightPortal.GetNumberOfValues(); i++)
-{
-    superarcIntrinsicWeightPortal.Set(i, superarcDependentWeightPortal.Get(i) - supernodeTransferWeightPortal.Get(i));
-#if DEBUG_PRINT_PACTBD
-    std::cout << i << ")\t" << superarcDependentWeightPortal.Get(i) << " - "
-              << supernodeTransferWeightPortal.Get(i) << " = "
-              << superarcIntrinsicWeightPortal.Get(i) << std::endl;
-#endif
+        // 2025-03-09 RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS:
+        #if DEBUG_PRINT_PACTBD
+        std::cout << "RECOMPUTE THE INTRINSIC (FLOATING POINT) FROM THE CORRECT DEPENDENT AND TRANSFER CONNECTIONS" << std::endl;
+        #endif
+        for(int i = 0; i < superarcIntrinsicWeightPortal.GetNumberOfValues(); i++)
+        {
+            superarcIntrinsicWeightPortal.Set(i, superarcDependentWeightPortal.Get(i) - supernodeTransferWeightPortal.Get(i));
+        #if DEBUG_PRINT_PACTBD
+            std::cout << i << ")\t" << superarcDependentWeightPortal.Get(i) << " - "
+                      << supernodeTransferWeightPortal.Get(i) << " = "
+                      << superarcIntrinsicWeightPortal.Get(i) << std::endl;
+        #endif
 
-}
+        }
 
-#if DEBUG_PRINT_PACTBD
+        #if DEBUG_PRINT_PACTBD
         std::cout << "END ComputeVolumeWeightsSerialStructCoefficients" << std::endl;
-#endif
+        #endif
 
-#if PROFILING_PACTBD
-            printMemoryUsage("[ProcessContourTree.h::ComputeVolumeWeightsSerialStructCoefficients] Checkpoint 4/4 - END");
+        printMemoryUsage("[ProcessContourTree.h::ComputeVolumeWeightsSerialStructCoefficients] Checkpoint 4/4 - END");
 
-            std::cout << "    " << RED << std::setw(38) << std::left << "Iterations Total Time"
-                          << ": " << iterations_total_timer.GetElapsedTime() << " seconds" << RESET << std::endl;
-#endif
+        std::cout << "    " << RED << std::setw(38) << std::left << "Iterations Total Time"
+                      << ": " << iterations_total_timer.GetElapsedTime() << " seconds" << RESET << std::endl;
 
     }  // END ComputeVolumeWeightsSerialStructCoefficients
 
